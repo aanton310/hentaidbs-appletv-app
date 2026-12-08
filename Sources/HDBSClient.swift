@@ -471,7 +471,7 @@ actor HDBSClient {
         let slides = matchAll(in: section, pattern: #"<article class="home-slide"[\s\S]*?</article>"#)
         var out: [HDBSBannerSlide] = []
         for s in slides {
-            guard let rawHref = firstCapture(in: s, pattern: #"href="([^"]+/series/[^"#]+)""#),
+            guard let rawHref = firstCapture(in: s, pattern: ##"href="([^"]+/series/[^"#]+)""##),
                   let url = resolveSiteURL(rawHref),
                   let rawTitle = firstCapture(in: s, pattern: #"<h2 class="featured-title">([\s\S]*?)</h2>"#) else {
                 continue
@@ -665,7 +665,7 @@ actor HDBSClient {
         knownSeriesTitle: String?
     ) -> HDBSEpisodePlaybackContext {
         let epTitle = decodeHTML(stripTags(firstCapture(in: html, pattern: #"<h1[^>]*>([\s\S]*?)</h1>"#) ?? episodeURL.lastPathComponent))
-        let seriesHref = firstCapture(in: html, pattern: #"href="(https://hentaidbs\.com/series/[^"#]+|/series/[^"#]+)""#)
+        let seriesHref = firstCapture(in: html, pattern: ##"href="(https://hentaidbs\.com/series/[^"#]+|/series/[^"#]+)""##)
         let seriesURL = seriesHref.flatMap { resolveSiteURL($0) }
         let seriesTitle = knownSeriesTitle ?? epTitle
         let servers = parseServerButtons(in: html, base: episodeURL)
