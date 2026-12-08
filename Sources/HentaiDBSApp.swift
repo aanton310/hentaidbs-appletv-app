@@ -35,9 +35,23 @@ struct HDBSRootTabContainer: View {
     @State private var catalogPath: [HDBSAppDestination] = []
     @State private var libraryPath: [HDBSAppDestination] = []
     @State private var searchResetCounter: Int = 0
+    @State private var lastTabReselectAt: Date = .distantPast
+
+    private var tabSelection: Binding<HDBSTab> {
+        Binding(
+            get: { selectedTab },
+            set: { newTab in
+                if newTab == selectedTab {
+                    handleTabReselect(newTab)
+                } else {
+                    selectedTab = newTab
+                }
+            }
+        )
+    }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: tabSelection) {
             NavigationStack(path: $homePath) {
                 HDBSHomeView(
                     onOpenMedia: { card in homePath.append(.media(card)) },
@@ -47,6 +61,7 @@ struct HDBSRootTabContainer: View {
                     destinationView(for: dest, path: $homePath, tab: .home)
                 }
             }
+            .background(HDBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem { Label("Inicio", systemImage: "house.fill") }
             .tag(HDBSTab.home)
 
@@ -59,6 +74,7 @@ struct HDBSRootTabContainer: View {
                     destinationView(for: dest, path: $searchPath, tab: .search)
                 }
             }
+            .background(HDBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem { Label("Buscar", systemImage: "magnifyingglass") }
             .tag(HDBSTab.search)
 
@@ -70,6 +86,7 @@ struct HDBSRootTabContainer: View {
                     destinationView(for: dest, path: $catalogPath, tab: .catalog)
                 }
             }
+            .background(HDBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem { Label("Catálogo", systemImage: "square.grid.2x2.fill") }
             .tag(HDBSTab.catalog)
 
@@ -82,22 +99,16 @@ struct HDBSRootTabContainer: View {
                     destinationView(for: dest, path: $libraryPath, tab: .library)
                 }
             }
+            .background(HDBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem { Label("Biblioteca", systemImage: "books.vertical.fill") }
             .tag(HDBSTab.library)
 
             NavigationStack {
                 HDBSAccountView()
             }
+            .background(HDBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem { Label("Cuenta", systemImage: "person.crop.circle.fill") }
             .tag(HDBSTab.account)
-        }
-        .background(
-            HDBSTabReselectBridge {
-                handleTabReselect()
-            }
-        )
-        .onChange(of: selectedTab) { previous, current in
-            if previous == current { handleTabReselect() }
         }
     }
 
@@ -123,15 +134,19 @@ struct HDBSRootTabContainer: View {
                     path.wrappedValue.removeAll()
                     if tab == .search { searchResetCounter += 1 }
                 } label: {
-                    Label(tab.rootReturnTitle, systemImage: "arrow.uturn.left")
+                    Label("Volver", systemImage: "chevron.backward")
                 }
                 .accessibilityIdentifier("root_return_button")
             }
         }
     }
 
-    private func handleTabReselect() {
-        switch selectedTab {
+    private func handleTabReselect(_ tab: HDBSTab) {
+        let now = Date()
+        guard now.timeIntervalSince(lastTabReselectAt) > 0.35 else { return }
+        lastTabReselectAt = now
+
+        switch tab {
         case .home: homePath.removeAll()
         case .search:
             if !searchPath.isEmpty { searchPath.removeAll() } else { searchResetCounter += 1 }
