@@ -1,0 +1,79 @@
+name: HentaiDBSTV
+options:
+  bundleIdPrefix: com.appletv.hentaidbs
+targets:
+  HentaiDBSTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - Sources
+      - Resources/Assets.xcassets
+    settings:
+      base:
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: HentaiDBS
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        PRODUCT_NAME: HentaiDBS
+        PRODUCT_BUNDLE_IDENTIFIER: com.appletv.hentaidbs.app
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        SDKROOT: appletvos
+        SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
+        TARGETED_DEVICE_FAMILY: "3"
+        TVOS_DEPLOYMENT_TARGET: "18.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+  HentaiDBSTVTests:
+    type: bundle.unit-test
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - Tests
+    dependencies:
+      - target: HentaiDBSTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.appletv.hentaidbs.app.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/HentaiDBS.app/HentaiDBS"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_VERSION: "5.0"
+        SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
+        TVOS_DEPLOYMENT_TARGET: "18.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+  HentaiDBSTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - UITests
+    dependencies:
+      - target: HentaiDBSTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.appletv.hentaidbs.app.uitests
+        TEST_TARGET_NAME: HentaiDBSTV
+        SWIFT_VERSION: "5.0"
+        SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
+        TVOS_DEPLOYMENT_TARGET: "18.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+schemes:
+  HentaiDBSTV:
+    build:
+      targets:
+        HentaiDBSTV: all
+        HentaiDBSTVTests: [test]
+        HentaiDBSTVUITests: [test]
+    test:
+      targets:
+        - HentaiDBSTVTests
+        - HentaiDBSTVUITests
