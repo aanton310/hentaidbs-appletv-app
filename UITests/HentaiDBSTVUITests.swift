@@ -52,7 +52,9 @@ final class HentaiDBSTVUITests: XCTestCase {
 
         // Reselect Buscar tab -> verify pop-to-root
         moveToTabBarAndSelect(tabTitle: "Buscar")
-        XCTAssertTrue(app.buttons["quick_term_Overflow"].waitForExistence(timeout: 10), "Reselecting Buscar did not pop to root")
+        let returnedToSearchRoot = app.buttons["search_result_card"].firstMatch.waitForExistence(timeout: 10) || app.buttons["quick_term_Harem"].exists
+        XCTAssertTrue(returnedToSearchRoot, "Reselecting Buscar did not pop to root")
+        XCTAssertFalse(app.buttons["detail_episode_button"].exists, "Detail view stayed on Buscar stack")
 
         // Catalog tab
         moveToTabBarAndSelect(tabTitle: "Catálogo")

@@ -19,7 +19,7 @@ struct HDBSSearchView: View {
     @State private var errorMessage: String?
     @State private var searchTask: Task<Void, Never>?
 
-    private let popularTerms = ["Overflow", "Bleach", "Milf", "Harem", "Sin censura", "Teacher"]
+    private let popularTerms = ["Harem", "Overflow", "Bleach", "Oshi", "Boku", "Hitori"]
 
     private let columns = [
         GridItem(.adaptive(minimum: 250, maximum: 290), spacing: 34)
