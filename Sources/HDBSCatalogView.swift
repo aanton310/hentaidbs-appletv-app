@@ -89,29 +89,36 @@ struct HDBSCatalogView: View {
                         .padding(.horizontal, 60)
                         .padding(.top, 60)
                 } else {
-                    LazyVGrid(columns: columns, spacing: 42) {
-                        ForEach(items) { card in
-                            let isFav = favorites.contains(url: card.url)
-                            Button {
-                                onOpenMedia(card)
-                            } label: {
-                                HDBSMediaTile(card: card, isFavorite: isFav, width: 250, height: 350)
-                            }
-                            .buttonStyle(.card)
-                            .id(card.id)
-                            .focused($focusedItemID, equals: card.id)
-                            .accessibilityIdentifier("catalog_media_card")
-                            .contextMenu {
-                                Button {
-                                    favorites.toggle(card)
-                                } label: {
-                                    Label(isFav ? "Quitar de Favoritos" : "Añadir a Favoritos", systemImage: isFav ? "heart.slash" : "heart.fill")
+                    let rows = stride(from: 0, to: items.count, by: 5).map {
+                        Array(items[$0..<min($0 + 5, items.count)])
+                    }
+                    LazyVStack(alignment: .leading, spacing: 42) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, rowItems in
+                            HStack(spacing: 40) {
+                                ForEach(rowItems) { card in
+                                    let isFav = favorites.contains(url: card.url)
+                                    Button {
+                                        onOpenMedia(card)
+                                    } label: {
+                                        HDBSMediaTile(card: card, isFavorite: isFav, width: 250, height: 350)
+                                    }
+                                    .buttonStyle(.card)
+                                    .id(card.id)
+                                    .focused($focusedItemID, equals: card.id)
+                                    .accessibilityIdentifier("catalog_media_card")
+                                    .contextMenu {
+                                        Button {
+                                            favorites.toggle(card)
+                                        } label: {
+                                            Label(isFav ? "Quitar de Favoritos" : "Añadir a Favoritos", systemImage: isFav ? "heart.slash" : "heart.fill")
+                                        }
+                                    }
                                 }
+                                Spacer(minLength: 0)
                             }
                         }
                     }
                     .padding(.horizontal, 60)
-                    .focusSection()
 
                     if hasNextPage {
                         HStack {
@@ -121,20 +128,27 @@ struct HDBSCatalogView: View {
                                 Task { await loadMore() }
                             } label: {
                                 HStack(spacing: 12) {
-                                    if isLoading {
-                                        ProgressView()
-                                    } else {
-                                        Image(systemName: "plus.circle")
+                                    ZStack {
+                                        if isLoading {
+                                            ProgressView()
+                                        } else {
+                                            Image(systemName: "plus.circle")
+                                        }
                                     }
+                                    .frame(width: 28, height: 28)
                                     Text(isLoading ? "Cargando página \(page + 1)…" : "Cargar más (Pág. \(page + 1))")
                                 }
+                                .frame(minWidth: 460)
                             }
                             .buttonStyle(.borderedProminent)
                             .id("hdbs_cat_load_more")
                             .focused($focusedItemID, equals: "hdbs_cat_load_more")
+                            .accessibilityIdentifier("hdbs_cat_load_more")
                             Spacer()
                         }
+                        .frame(maxWidth: .infinity)
                         .padding(.top, 18)
+                        .focusSection()
                     }
                 }
             }
