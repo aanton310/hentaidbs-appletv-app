@@ -94,6 +94,7 @@ final class HentaiDBSAuthAndParserTests: XCTestCase {
         let epHTML = """
         <h1>Bleach H · Episodio 1</h1>
         <a href="https://hentaidbs.com/series/bleach-h">Volver</a>
+        <a href="https://hentaidbs.com/ver/bleach-h-episodio-2" class="vn-button"><svg></svg> Siguiente</a>
         <button type="button" class="language-option" data-language="Español Latino" data-server-name="Principal" data-server="https://bysetayico.com/e/swel8zet6rwg" data-direct-video="false"></button>
         <button type="button" class="language-option" data-language="Español Latino" data-server-name="VIP" data-server="https://cdn.dotanborito.net/play/b301becddefe2cb5f7b7a6c49c95ee3b" data-direct-video="false"></button>
         """
@@ -106,6 +107,8 @@ final class HentaiDBSAuthAndParserTests: XCTestCase {
         XCTAssertEqual(ctx.servers.count, 2)
         XCTAssertEqual(ctx.servers[0].serverName, "Principal")
         XCTAssertEqual(ctx.servers[1].serverName, "VIP")
+        XCTAssertEqual(ctx.nextEpisodeURL?.absoluteString, "https://hentaidbs.com/ver/bleach-h-episodio-2")
+        XCTAssertEqual(ctx.nextEpisodeTitle, "Bleach H · Episodio 2")
     }
 
     func testDecryptsByseAESGCMPlaybackJSON() async throws {

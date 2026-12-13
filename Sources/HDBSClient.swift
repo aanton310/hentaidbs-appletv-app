@@ -671,13 +671,27 @@ actor HDBSClient {
         let servers = parseServerButtons(in: html, base: episodeURL)
         let poster = knownSeriesPoster ?? firstCapture(in: html, pattern: #"<meta property="og:image" content="([^"]+)""#).flatMap { resolveSiteURL($0) }
 
+        let nextEpisodeURL = firstCapture(
+            in: html,
+            pattern: ##"<a[^>]*href="([^"]+/ver/[^"#]+)"[^>]*>[\s\S]{0,400}?\bSiguiente\b"##
+        ).flatMap { resolveSiteURL($0) }
+
+        let nextEpisodeTitle: String? = nextEpisodeURL.map { nextURL in
+            if let num = firstCapture(in: nextURL.lastPathComponent, pattern: #"episodio-([0-9]+)"#) {
+                return "\(seriesTitle) · Episodio \(num)"
+            }
+            return "Siguiente episodio"
+        }
+
         return HDBSEpisodePlaybackContext(
             episodeTitle: epTitle,
             episodeURL: episodeURL,
             seriesTitle: seriesTitle,
             seriesURL: seriesURL,
             thumbnailURL: poster,
-            servers: servers
+            servers: servers,
+            nextEpisodeURL: nextEpisodeURL,
+            nextEpisodeTitle: nextEpisodeTitle
         )
     }
 

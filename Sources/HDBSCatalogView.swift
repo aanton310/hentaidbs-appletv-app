@@ -18,12 +18,15 @@ struct HDBSCatalogView: View {
     @State private var hasNextPage = false
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var pendingFocusID: String?
+    @FocusState private var focusedItemID: String?
 
     private let columns = [
         GridItem(.adaptive(minimum: 250, maximum: 290), spacing: 34)
     ]
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 16) {
@@ -95,6 +98,8 @@ struct HDBSCatalogView: View {
                                 HDBSMediaTile(card: card, isFavorite: isFav, width: 250, height: 350)
                             }
                             .buttonStyle(.card)
+                            .id(card.id)
+                            .focused($focusedItemID, equals: card.id)
                             .accessibilityIdentifier("catalog_media_card")
                             .contextMenu {
                                 Button {
@@ -106,24 +111,31 @@ struct HDBSCatalogView: View {
                         }
                     }
                     .padding(.horizontal, 60)
+                    .focusSection()
 
                     if hasNextPage {
                         HStack {
                             Spacer()
                             Button {
+                                guard !isLoading else { return }
                                 Task { await loadMore() }
                             } label: {
-                                if isLoading {
-                                    ProgressView()
-                                } else {
-                                    Label("Cargar más (Pág. \(page + 1))", systemImage: "plus.circle")
+                                HStack(spacing: 12) {
+                                    if isLoading {
+                                        ProgressView()
+                                    } else {
+                                        Image(systemName: "plus.circle")
+                                    }
+                                    Text(isLoading ? "Cargando página \(page + 1)…" : "Cargar más (Pág. \(page + 1))")
                                 }
                             }
                             .buttonStyle(.borderedProminent)
-                            .disabled(isLoading)
+                            .id("hdbs_cat_load_more")
+                            .focused($focusedItemID, equals: "hdbs_cat_load_more")
                             Spacer()
                         }
                         .padding(.top, 18)
+                        .focusSection()
                     }
                 }
             }
@@ -131,6 +143,18 @@ struct HDBSCatalogView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
+        }
+        .onChange(of: pendingFocusID) { _, targetID in
+            guard let targetID else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(90))
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(targetID, anchor: .center)
+                }
+                focusedItemID = targetID
+                pendingFocusID = nil
+            }
+        }
         .task {
             if items.isEmpty {
                 await reload()
@@ -170,9 +194,14 @@ struct HDBSCatalogView: View {
             javOnly: mode == .javs
         ), !res.items.isEmpty {
             let seen = Set(items.map(\.id))
-            items.append(contentsOf: res.items.filter { !seen.contains($0.id) })
-            hasNextPage = res.hasNextPage
+            let newItems = res.items.filter { !seen.contains($0.id) }
+            items.append(contentsOf: newItems)
+            hasNextPage = res.hasNextPage && !newItems.isEmpty
             page = nextPage
+            pendingFocusID = newItems.first?.id ?? items.last?.id
+        } else {
+            hasNextPage = false
+            pendingFocusID = items.last?.id
         }
     }
 }

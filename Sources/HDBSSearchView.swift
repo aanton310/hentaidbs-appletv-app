@@ -18,6 +18,8 @@ struct HDBSSearchView: View {
     @State private var didSearch = false
     @State private var errorMessage: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var pendingFocusID: String?
+    @FocusState private var focusedItemID: String?
 
     private let popularTerms = ["Harem", "Overflow", "Bleach", "Oshi", "Boku", "Hitori"]
 
@@ -34,6 +36,7 @@ struct HDBSSearchView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 if isSearching && results.isEmpty {
@@ -93,6 +96,8 @@ struct HDBSSearchView: View {
                                 HDBSMediaTile(card: card, isFavorite: isFav, width: 250, height: 350)
                             }
                             .buttonStyle(.card)
+                            .id(card.id)
+                            .focused($focusedItemID, equals: card.id)
                             .accessibilityIdentifier("search_result_card")
                             .contextMenu {
                                 Button {
@@ -104,24 +109,31 @@ struct HDBSSearchView: View {
                         }
                     }
                     .padding(.horizontal, 60)
+                    .focusSection()
 
                     if hasNextPage {
                         HStack {
                             Spacer()
                             Button {
+                                guard !isLoadingMore else { return }
                                 Task { await loadMore() }
                             } label: {
-                                if isLoadingMore {
-                                    ProgressView()
-                                } else {
-                                    Label("Cargar más (Pág. \(page + 1))", systemImage: "plus.circle")
+                                HStack(spacing: 12) {
+                                    if isLoadingMore {
+                                        ProgressView()
+                                    } else {
+                                        Image(systemName: "plus.circle")
+                                    }
+                                    Text(isLoadingMore ? "Cargando página \(page + 1)…" : "Cargar más (Pág. \(page + 1))")
                                 }
                             }
                             .buttonStyle(.borderedProminent)
-                            .disabled(isLoadingMore)
+                            .id("hdbs_search_load_more")
+                            .focused($focusedItemID, equals: "hdbs_search_load_more")
                             Spacer()
                         }
                         .padding(.top, 16)
+                        .focusSection()
                     }
                 }
             }
@@ -129,6 +141,18 @@ struct HDBSSearchView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
+        }
+        .onChange(of: pendingFocusID) { _, targetID in
+            guard let targetID else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(90))
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(targetID, anchor: .center)
+                }
+                focusedItemID = targetID
+                pendingFocusID = nil
+            }
+        }
         .searchable(text: $query, prompt: "Buscar series o JAVS en HentaiDBS")
         .onSubmit(of: .search) {
             triggerSearch(immediate: true)
@@ -274,9 +298,14 @@ struct HDBSSearchView: View {
         let nextPage = page + 1
         if let res = try? await HDBSClient.shared.fetchSearch(query: activeQuery, page: nextPage), !res.items.isEmpty {
             let seen = Set(results.map(\.id))
-            results.append(contentsOf: res.items.filter { !seen.contains($0.id) })
-            hasNextPage = res.hasNextPage
+            let newItems = res.items.filter { !seen.contains($0.id) }
+            results.append(contentsOf: newItems)
+            hasNextPage = res.hasNextPage && !newItems.isEmpty
             page = nextPage
+            pendingFocusID = newItems.first?.id ?? results.last?.id
+        } else {
+            hasNextPage = false
+            pendingFocusID = results.last?.id
         }
     }
 

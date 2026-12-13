@@ -121,6 +121,16 @@ struct HDBSEpisodePlaybackContext: Hashable {
     let seriesURL: URL?
     let thumbnailURL: URL?
     let servers: [HDBSServerOption]
+    let nextEpisodeURL: URL?
+    let nextEpisodeTitle: String?
+}
+
+struct HDBSNextEpisodeInfo: Hashable {
+    let episodeTitle: String
+    let episodeURL: URL
+    let seriesTitle: String
+    let seriesURL: URL?
+    let thumbnailURL: URL?
 }
 
 struct HDBSPlayableStream: Identifiable, Hashable {
@@ -130,14 +140,32 @@ struct HDBSPlayableStream: Identifiable, Hashable {
     let serverName: String
     let title: String
     let subtitle: String
+    var episodeURL: URL?
+    var seriesURL: URL?
+    var thumbnailURL: URL?
+    var nextEpisode: HDBSNextEpisodeInfo?
 
-    init(streamURL: URL, headers: [String: String], serverName: String, title: String, subtitle: String) {
-        self.id = streamURL.absoluteString
+    init(
+        streamURL: URL,
+        headers: [String: String],
+        serverName: String,
+        title: String,
+        subtitle: String,
+        episodeURL: URL? = nil,
+        seriesURL: URL? = nil,
+        thumbnailURL: URL? = nil,
+        nextEpisode: HDBSNextEpisodeInfo? = nil
+    ) {
+        self.id = "\(streamURL.absoluteString)|\(subtitle)"
         self.streamURL = streamURL
         self.headers = headers
         self.serverName = serverName
         self.title = title
         self.subtitle = subtitle
+        self.episodeURL = episodeURL
+        self.seriesURL = seriesURL
+        self.thumbnailURL = thumbnailURL
+        self.nextEpisode = nextEpisode
     }
 }
 

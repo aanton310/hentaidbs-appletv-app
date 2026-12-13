@@ -107,7 +107,7 @@ struct HDBSDetailView: View {
             await loadDetail()
         }
         .fullScreenCover(item: $activeStream) { stream in
-            HDBSFullScreenPlayerView(stream: stream)
+            HDBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
         }
     }
 
@@ -294,7 +294,27 @@ struct HDBSDetailView: View {
                 knownSeriesPoster: thumb,
                 knownSeriesTitle: seriesTitle
             )
-            let stream = try await HDBSClient.shared.resolveStream(from: ctx, preferredServerId: nil)
+            var stream = try await HDBSClient.shared.resolveStream(from: ctx, preferredServerId: nil)
+            stream.episodeURL = ep.url
+            stream.seriesURL = detail?.url ?? seedCard.url
+            stream.thumbnailURL = thumb
+            if let htmlNextURL = ctx.nextEpisodeURL {
+                stream.nextEpisode = HDBSNextEpisodeInfo(
+                    episodeTitle: ctx.nextEpisodeTitle ?? "Siguiente episodio",
+                    episodeURL: htmlNextURL,
+                    seriesTitle: seriesTitle,
+                    seriesURL: detail?.url ?? seedCard.url,
+                    thumbnailURL: thumb
+                )
+            } else if let list = detail?.episodes {
+                stream.nextEpisode = HDBSFullScreenPlayerView.resolveNextFromList(
+                    currentEpisodeURL: ep.url,
+                    in: list,
+                    seriesTitle: seriesTitle,
+                    seriesURL: detail?.url ?? seedCard.url,
+                    thumbnailURL: thumb
+                )
+            }
             history.record(
                 episodeTitle: "\(seriesTitle) · \(ep.numberLabel)",
                 episodeURL: ep.url,
@@ -318,7 +338,9 @@ struct HDBSDetailView: View {
             seriesTitle: detail.title,
             seriesURL: detail.url,
             thumbnailURL: detail.posterURL ?? seedCard.posterURL,
-            servers: detail.directServers
+            servers: detail.directServers,
+            nextEpisodeURL: nil,
+            nextEpisodeTitle: nil
         )
         do {
             let stream = try await HDBSClient.shared.resolveStream(from: ctx, preferredServerId: srv.id)
@@ -449,7 +471,7 @@ struct HDBSEpisodePlayerEntryView: View {
             await loadAndAutoPlay()
         }
         .fullScreenCover(item: $activeStream) { stream in
-            HDBSFullScreenPlayerView(stream: stream)
+            HDBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
         }
     }
 
@@ -477,7 +499,19 @@ struct HDBSEpisodePlayerEntryView: View {
         errorMessage = nil
         defer { isResolving = false }
         do {
-            let stream = try await HDBSClient.shared.resolveStream(from: ctx, preferredServerId: id)
+            var stream = try await HDBSClient.shared.resolveStream(from: ctx, preferredServerId: id)
+            stream.episodeURL = request.episodeURL
+            stream.seriesURL = ctx.seriesURL ?? request.seriesURL
+            stream.thumbnailURL = ctx.thumbnailURL ?? request.thumbnailURL
+            if let htmlNextURL = ctx.nextEpisodeURL {
+                stream.nextEpisode = HDBSNextEpisodeInfo(
+                    episodeTitle: ctx.nextEpisodeTitle ?? "Siguiente episodio",
+                    episodeURL: htmlNextURL,
+                    seriesTitle: ctx.seriesTitle,
+                    seriesURL: ctx.seriesURL ?? request.seriesURL,
+                    thumbnailURL: ctx.thumbnailURL ?? request.thumbnailURL
+                )
+            }
             history.record(
                 episodeTitle: request.episodeTitle,
                 episodeURL: request.episodeURL,

@@ -198,12 +198,46 @@ struct HDBSMediaTile: View {
 
 struct HDBSNativePlayerController: UIViewControllerRepresentable {
     let stream: HDBSPlayableStream
+    let nextEpisodeTitle: String?
+    let onSelectNextEpisode: (() -> Void)?
+    let onPlaybackFinished: (() -> Void)?
     let onPlaybackError: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPlaybackError: onPlaybackError) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            onSelectNextEpisode: onSelectNextEpisode,
+            onPlaybackFinished: onPlaybackFinished,
+            onPlaybackError: onPlaybackError
+        )
+    }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
+        controller.showsPlaybackControls = true
+        load(stream: stream, nextTitle: nextEpisodeTitle, into: controller, coordinator: context.coordinator, autoplay: true)
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        context.coordinator.onSelectNextEpisode = onSelectNextEpisode
+        context.coordinator.onPlaybackFinished = onPlaybackFinished
+        if context.coordinator.currentStreamID != stream.id {
+            load(stream: stream, nextTitle: nextEpisodeTitle, into: uiViewController, coordinator: context.coordinator, autoplay: true)
+        } else {
+            updateTransportItems(on: uiViewController, nextTitle: nextEpisodeTitle, coordinator: context.coordinator)
+        }
+    }
+
+    private func load(
+        stream: HDBSPlayableStream,
+        nextTitle: String?,
+        into controller: AVPlayerViewController,
+        coordinator: Coordinator,
+        autoplay: Bool
+    ) {
+        coordinator.currentStreamID = stream.id
+        coordinator.invalidate()
+
         let options: [String: Any] = stream.headers.isEmpty ? [:] : ["AVURLAssetHTTPHeaderFieldsKey": stream.headers]
         let asset = AVURLAsset(url: stream.streamURL, options: options)
         let item = AVPlayerItem(asset: asset)
@@ -216,15 +250,38 @@ struct HDBSNativePlayerController: UIViewControllerRepresentable {
         subMeta.value = stream.subtitle as NSString
         item.externalMetadata = [titleMeta, subMeta]
 
-        let player = AVPlayer(playerItem: item)
-        context.coordinator.observe(item: item)
-        controller.player = player
-        controller.showsPlaybackControls = true
-        player.play()
-        return controller
+        let player = controller.player ?? AVPlayer()
+        player.replaceCurrentItem(with: item)
+        coordinator.observe(item: item)
+        if controller.player == nil {
+            controller.player = player
+        }
+        updateTransportItems(on: controller, nextTitle: nextTitle, coordinator: coordinator)
+        if autoplay {
+            player.play()
+        }
     }
 
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+    private func updateTransportItems(
+        on controller: AVPlayerViewController,
+        nextTitle: String?,
+        coordinator: Coordinator
+    ) {
+        if let nextTitle {
+            let action = UIAction(
+                title: "Siguiente episodio",
+                subtitle: nextTitle,
+                image: UIImage(systemName: "forward.end.fill")
+            ) { _ in
+                DispatchQueue.main.async {
+                    coordinator.onSelectNextEpisode?()
+                }
+            }
+            controller.transportBarCustomMenuItems = [action]
+        } else {
+            controller.transportBarCustomMenuItems = []
+        }
+    }
 
     static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.invalidate()
@@ -233,13 +290,26 @@ struct HDBSNativePlayerController: UIViewControllerRepresentable {
     }
 
     final class Coordinator: NSObject {
+        var currentStreamID: String = ""
+        var onSelectNextEpisode: (() -> Void)?
+        var onPlaybackFinished: (() -> Void)?
         private let onPlaybackError: (String) -> Void
         private var statusObs: NSKeyValueObservation?
+        private var endObs: NSObjectProtocol?
         private var didNotifyError = false
 
-        init(onPlaybackError: @escaping (String) -> Void) { self.onPlaybackError = onPlaybackError }
+        init(
+            onSelectNextEpisode: (() -> Void)?,
+            onPlaybackFinished: (() -> Void)?,
+            onPlaybackError: @escaping (String) -> Void
+        ) {
+            self.onSelectNextEpisode = onSelectNextEpisode
+            self.onPlaybackFinished = onPlaybackFinished
+            self.onPlaybackError = onPlaybackError
+        }
 
         func observe(item: AVPlayerItem) {
+            didNotifyError = false
             statusObs = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 guard let self, !self.didNotifyError else { return }
                 if observed.status == .failed {
@@ -248,23 +318,141 @@ struct HDBSNativePlayerController: UIViewControllerRepresentable {
                     DispatchQueue.main.async { self.onPlaybackError(msg) }
                 }
             }
+            endObs = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item,
+                queue: .main
+            ) { [weak self] _ in
+                self?.onPlaybackFinished?()
+            }
         }
 
-        func invalidate() { statusObs?.invalidate(); statusObs = nil }
+        func invalidate() {
+            statusObs?.invalidate()
+            statusObs = nil
+            if let endObs {
+                NotificationCenter.default.removeObserver(endObs)
+                self.endObs = nil
+            }
+        }
     }
 }
 
 struct HDBSFullScreenPlayerView: View {
-    let stream: HDBSPlayableStream
+    let initialStream: HDBSPlayableStream
+    var episodeList: [HDBSEpisodeItem] = []
+
     @Environment(\.dismiss) private var dismiss
+    @State private var currentStream: HDBSPlayableStream
+    @State private var isLoadingNext = false
+    @State private var showUpNextOverlay = false
     @State private var playerError: String?
+
+    init(stream: HDBSPlayableStream, episodeList: [HDBSEpisodeItem] = []) {
+        self.initialStream = stream
+        self.episodeList = episodeList
+        self._currentStream = State(initialValue: stream)
+    }
+
+    private var activeNextEpisode: HDBSNextEpisodeInfo? {
+        if let direct = currentStream.nextEpisode {
+            return direct
+        }
+        guard let currentURL = currentStream.episodeURL, !episodeList.isEmpty else { return nil }
+        return Self.resolveNextFromList(
+            currentEpisodeURL: currentURL,
+            in: episodeList,
+            seriesTitle: currentStream.title,
+            seriesURL: currentStream.seriesURL,
+            thumbnailURL: currentStream.thumbnailURL
+        )
+    }
+
+    static func resolveNextFromList(
+        currentEpisodeURL: URL,
+        in list: [HDBSEpisodeItem],
+        seriesTitle: String,
+        seriesURL: URL?,
+        thumbnailURL: URL?
+    ) -> HDBSNextEpisodeInfo? {
+        guard let idx = list.firstIndex(where: { $0.url == currentEpisodeURL }) else { return nil }
+        let nextIdx = idx + 1
+        guard list.indices.contains(nextIdx) else { return nil }
+        let nextEp = list[nextIdx]
+        return HDBSNextEpisodeInfo(
+            episodeTitle: "\(seriesTitle) · \(nextEp.numberLabel)",
+            episodeURL: nextEp.url,
+            seriesTitle: seriesTitle,
+            seriesURL: seriesURL,
+            thumbnailURL: nextEp.thumbnailURL ?? thumbnailURL
+        )
+    }
 
     var body: some View {
         ZStack {
-            HDBSNativePlayerController(stream: stream) { err in
-                playerError = err
-            }
+            HDBSNativePlayerController(
+                stream: currentStream,
+                nextEpisodeTitle: activeNextEpisode?.episodeTitle,
+                onSelectNextEpisode: {
+                    Task { await playNextEpisode() }
+                },
+                onPlaybackFinished: {
+                    if activeNextEpisode != nil {
+                        showUpNextOverlay = true
+                    }
+                },
+                onPlaybackError: { err in
+                    playerError = err
+                }
+            )
             .ignoresSafeArea()
+
+            if isLoadingNext {
+                ZStack {
+                    Color.black.opacity(0.75).ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView().scaleEffect(1.4)
+                        Text("Cargando siguiente episodio…")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                    }
+                    .padding(40)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                }
+            }
+
+            if showUpNextOverlay, let nextEp = activeNextEpisode {
+                ZStack {
+                    Color.black.opacity(0.84).ignoresSafeArea()
+                    VStack(spacing: 22) {
+                        Image(systemName: "forward.end.fill")
+                            .font(.system(size: 46))
+                            .foregroundStyle(Color.accentColor)
+                        Text("Siguiente episodio")
+                            .font(.title2.weight(.bold))
+                        Text(nextEp.episodeTitle)
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 18) {
+                            Button {
+                                showUpNextOverlay = false
+                                Task { await playNextEpisode() }
+                            } label: {
+                                Label("Reproducir siguiente", systemImage: "play.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("player_next_episode_button")
+
+                            Button("Cerrar reproductor") {
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(42)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+            }
 
             if let playerError {
                 ZStack {
@@ -280,12 +468,67 @@ struct HDBSFullScreenPlayerView: View {
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 640)
-                        Button("Cerrar reproductor") { dismiss() }
-                            .buttonStyle(.borderedProminent)
+                        HStack(spacing: 16) {
+                            if activeNextEpisode != nil {
+                                Button("Siguiente episodio") {
+                                    playerError = nil
+                                    Task { await playNextEpisode() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            Button("Cerrar reproductor") { dismiss() }
+                                .buttonStyle(.bordered)
+                        }
                     }
                     .padding(36)
                 }
             }
+        }
+    }
+
+    private func playNextEpisode() async {
+        guard !isLoadingNext, let nextEp = activeNextEpisode else { return }
+        isLoadingNext = true
+        showUpNextOverlay = false
+        playerError = nil
+        defer { isLoadingNext = false }
+        do {
+            let ctx = try await HDBSClient.shared.fetchEpisodeContext(
+                episodeURL: nextEp.episodeURL,
+                knownSeriesPoster: nextEp.thumbnailURL,
+                knownSeriesTitle: nextEp.seriesTitle
+            )
+            var nextStream = try await HDBSClient.shared.resolveStream(from: ctx, preferredServerId: nil)
+            nextStream.episodeURL = nextEp.episodeURL
+            nextStream.seriesURL = ctx.seriesURL ?? nextEp.seriesURL
+            nextStream.thumbnailURL = ctx.thumbnailURL ?? nextEp.thumbnailURL
+            if let htmlNextURL = ctx.nextEpisodeURL {
+                nextStream.nextEpisode = HDBSNextEpisodeInfo(
+                    episodeTitle: ctx.nextEpisodeTitle ?? "Siguiente episodio",
+                    episodeURL: htmlNextURL,
+                    seriesTitle: ctx.seriesTitle,
+                    seriesURL: ctx.seriesURL ?? nextEp.seriesURL,
+                    thumbnailURL: ctx.thumbnailURL ?? nextEp.thumbnailURL
+                )
+            } else if !episodeList.isEmpty {
+                nextStream.nextEpisode = Self.resolveNextFromList(
+                    currentEpisodeURL: nextEp.episodeURL,
+                    in: episodeList,
+                    seriesTitle: ctx.seriesTitle,
+                    seriesURL: ctx.seriesURL ?? nextEp.seriesURL,
+                    thumbnailURL: ctx.thumbnailURL ?? nextEp.thumbnailURL
+                )
+            }
+            HDBSHistoryStore.shared.record(
+                episodeTitle: nextEp.episodeTitle,
+                episodeURL: nextEp.episodeURL,
+                seriesTitle: ctx.seriesTitle,
+                seriesURL: ctx.seriesURL ?? nextEp.seriesURL,
+                thumbnailURL: ctx.thumbnailURL ?? nextEp.thumbnailURL
+            )
+            currentStream = nextStream
+        } catch {
+            playerError = error.localizedDescription
         }
     }
 }
