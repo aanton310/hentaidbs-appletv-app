@@ -471,7 +471,7 @@ struct HDBSEpisodePlayerEntryView: View {
             await loadAndAutoPlay()
         }
         .fullScreenCover(item: $activeStream) { stream in
-            HDBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
+            HDBSFullScreenPlayerView(stream: stream, episodeList: [])
         }
     }
 
