@@ -1,6 +1,6 @@
 import CryptoKit
 import XCTest
-@testable import HentaiDBS
+@testable import HS
 
 private final class HDBSMockURLProtocol: URLProtocol {
     static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
