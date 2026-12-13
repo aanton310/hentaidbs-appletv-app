@@ -19,11 +19,199 @@ enum HDBSTab: Hashable {
     }
 }
 
+private struct HDBSConfiguracionBloqueo {
+    static let nombreAppOriginal = "HS"
+    static let contrasenaCorrecta = "HSTV"
+}
+
 @main
 struct HentaiDBSApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var estaDesbloqueada = false
+    @State private var contrasenaIngresada = ""
+    @State private var errorContrasena = false
+
+    private var inicialesDisfraz: String {
+        let limpio = HDBSConfiguracionBloqueo.nombreAppOriginal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let primera = limpio.first, let ultima = limpio.last, limpio.count > 1 else {
+            return limpio.uppercased()
+        }
+        return "\(primera)\(ultima)".uppercased()
+    }
+
     var body: some Scene {
         WindowGroup {
-            HDBSRootTabContainer()
+            if estaDesbloqueada {
+                HDBSRootTabContainer()
+            } else {
+                HDBSPantallaBloqueoNativaView(
+                    iniciales: inicialesDisfraz,
+                    contrasenaIngresada: $contrasenaIngresada,
+                    errorContrasena: $errorContrasena,
+                    validarAction: verificarContrasena
+                )
+            }
+        }
+        .onChange(of: scenePhase) { _, nuevaFase in
+            if nuevaFase == .background || nuevaFase == .inactive {
+                estaDesbloqueada = false
+                contrasenaIngresada = ""
+                errorContrasena = false
+            }
+        }
+    }
+
+    private func verificarContrasena() {
+        if contrasenaIngresada == HDBSConfiguracionBloqueo.contrasenaCorrecta {
+            errorContrasena = false
+            estaDesbloqueada = true
+        } else {
+            errorContrasena = true
+            contrasenaIngresada = ""
+        }
+    }
+}
+
+struct HDBSPantallaBloqueoNativaView: View {
+    let iniciales: String
+    @Binding var contrasenaIngresada: String
+    @Binding var errorContrasena: Bool
+    var validarAction: () -> Void
+
+    @State private var mayusculasActivas = false
+    @State private var modoSimbolos = false
+
+    private var filasTeclado: [[String]] {
+        if modoSimbolos {
+            return [
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+                ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""],
+                [".", ",", "?", "!", "'", "_", "#", "%", "*", "+"]
+            ]
+        } else {
+            let base = [
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"],
+                ["z", "x", "c", "v", "b", "n", "m"]
+            ]
+            return mayusculasActivas
+                ? base.map { $0.map { $0.uppercased() } }
+                : base
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            VStack(spacing: 32) {
+                VStack(spacing: 10) {
+                    Text(iniciales)
+                        .font(.caption.monospaced())
+                        .foregroundColor(Color.white.opacity(0.25))
+
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 40))
+                        .foregroundColor(.gray)
+                }
+
+                HStack(spacing: 12) {
+                    if contrasenaIngresada.isEmpty {
+                        Text("Ingresa la contraseña")
+                            .font(.headline)
+                            .foregroundColor(Color.white.opacity(0.3))
+                    } else {
+                        ForEach(0..<contrasenaIngresada.count, id: \.self) { _ in
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 14, height: 14)
+                        }
+                    }
+                }
+                .frame(height: 36)
+                .padding(.horizontal, 30)
+                .background(Color.white.opacity(0.08))
+                .cornerRadius(12)
+
+                if errorContrasena {
+                    Text("Contraseña incorrecta")
+                        .foregroundColor(.red)
+                        .font(.callout)
+                }
+
+                VStack(spacing: 14) {
+                    ForEach(filasTeclado, id: \.self) { fila in
+                        HStack(spacing: 14) {
+                            ForEach(fila, id: \.self) { tecla in
+                                Button {
+                                    errorContrasena = false
+                                    contrasenaIngresada.append(tecla)
+                                } label: {
+                                    Text(tecla)
+                                        .font(.title3.weight(.medium))
+                                        .frame(width: 58, height: 58)
+                                }
+                                .buttonStyle(.card)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 16) {
+                        if !modoSimbolos {
+                            Button {
+                                mayusculasActivas.toggle()
+                            } label: {
+                                Image(systemName: mayusculasActivas ? "shift.fill" : "shift")
+                                    .frame(width: 80, height: 58)
+                            }
+                            .buttonStyle(.card)
+                            .accessibilityIdentifier("lock_shift_button")
+                        }
+
+                        Button {
+                            modoSimbolos.toggle()
+                        } label: {
+                            Text(modoSimbolos ? "ABC" : "123 / #")
+                                .font(.callout.bold())
+                                .frame(width: 110, height: 58)
+                        }
+                        .buttonStyle(.card)
+
+                        Button {
+                            errorContrasena = false
+                            contrasenaIngresada.append(" ")
+                        } label: {
+                            Text("Espacio")
+                                .font(.callout)
+                                .frame(width: 180, height: 58)
+                        }
+                        .buttonStyle(.card)
+
+                        Button {
+                            if !contrasenaIngresada.isEmpty {
+                                contrasenaIngresada.removeLast()
+                            }
+                        } label: {
+                            Image(systemName: "delete.left")
+                                .frame(width: 80, height: 58)
+                        }
+                        .buttonStyle(.card)
+
+                        Button {
+                            validarAction()
+                        } label: {
+                            Text("Entrar")
+                                .font(.callout.bold())
+                                .foregroundColor(.green)
+                                .frame(width: 130, height: 58)
+                        }
+                        .buttonStyle(.card)
+                        .accessibilityIdentifier("lock_enter_button")
+                    }
+                    .padding(.top, 6)
+                }
+            }
+            .padding()
         }
     }
 }

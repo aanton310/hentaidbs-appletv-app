@@ -86,19 +86,19 @@ jobs:
 
       - name: Verify App Bundle
         run: |
-          ls -la build/Build/Products/Release-appletvos/HentaiDBS.app
-          plutil -p build/Build/Products/Release-appletvos/HentaiDBS.app/Info.plist
+          ls -la build/Build/Products/Release-appletvos/HS.app
+          plutil -p build/Build/Products/Release-appletvos/HS.app/Info.plist
 
       - name: Package IPA
         run: |
-          rm -rf Payload HentaiDBS-unsigned.ipa
+          rm -rf Payload HS-unsigned.ipa
           mkdir -p Payload
-          cp -R build/Build/Products/Release-appletvos/HentaiDBS.app Payload/
-          zip -r HentaiDBS-unsigned.ipa Payload
+          cp -R build/Build/Products/Release-appletvos/HS.app Payload/
+          zip -r HS-unsigned.ipa Payload
 
       - name: Upload tvOS IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HentaiDBS-unsigned-ipa
-          path: HentaiDBS-unsigned.ipa
+          name: HS-unsigned-ipa
+          path: HS-unsigned.ipa
           if-no-files-found: error
