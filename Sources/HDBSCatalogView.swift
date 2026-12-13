@@ -135,7 +135,6 @@ struct HDBSCatalogView: View {
                             Spacer()
                         }
                         .padding(.top, 18)
-                        .focusSection()
                     }
                 }
             }
@@ -146,11 +145,15 @@ struct HDBSCatalogView: View {
         .onChange(of: pendingFocusID) { _, targetID in
             guard let targetID else { return }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(90))
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    proxy.scrollTo(targetID, anchor: .center)
-                }
+                try? await Task.sleep(for: .milliseconds(60))
+                proxy.scrollTo(targetID, anchor: .center)
+                try? await Task.sleep(for: .milliseconds(150))
                 focusedItemID = targetID
+                try? await Task.sleep(for: .milliseconds(80))
+                if focusedItemID != targetID {
+                    proxy.scrollTo(targetID, anchor: .center)
+                    focusedItemID = targetID
+                }
                 pendingFocusID = nil
             }
         }
