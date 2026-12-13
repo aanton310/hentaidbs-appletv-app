@@ -143,7 +143,6 @@ struct HDBSCatalogView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
-        }
         .onChange(of: pendingFocusID) { _, targetID in
             guard let targetID else { return }
             Task { @MainActor in
@@ -154,6 +153,7 @@ struct HDBSCatalogView: View {
                 focusedItemID = targetID
                 pendingFocusID = nil
             }
+        }
         }
         .task {
             if items.isEmpty {

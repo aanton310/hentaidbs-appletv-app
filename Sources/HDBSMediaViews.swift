@@ -454,7 +454,7 @@ struct HDBSFullScreenPlayerView: View {
                 }
             }
 
-            if let playerError {
+            if let errorText = playerError {
                 ZStack {
                     Color.black.opacity(0.88).ignoresSafeArea()
                     VStack(spacing: 20) {
@@ -463,7 +463,7 @@ struct HDBSFullScreenPlayerView: View {
                             .foregroundStyle(.orange)
                         Text("No se pudo reproducir este servidor")
                             .font(.title3.weight(.bold))
-                        Text(playerError)
+                        Text(errorText)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

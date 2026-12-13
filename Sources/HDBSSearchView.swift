@@ -141,7 +141,6 @@ struct HDBSSearchView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
-        }
         .onChange(of: pendingFocusID) { _, targetID in
             guard let targetID else { return }
             Task { @MainActor in
@@ -152,6 +151,7 @@ struct HDBSSearchView: View {
                 focusedItemID = targetID
                 pendingFocusID = nil
             }
+        }
         }
         .searchable(text: $query, prompt: "Buscar series o JAVS en HentaiDBS")
         .onSubmit(of: .search) {
