@@ -376,7 +376,8 @@ struct HDBSFullScreenPlayerView: View {
         thumbnailURL: URL?
     ) -> HDBSNextEpisodeInfo? {
         guard let idx = list.firstIndex(where: { $0.url == currentEpisodeURL }) else { return nil }
-        let nextIdx = idx + 1
+        let isDescending = list.count >= 2 && (extractEpNumber(list.first?.numberLabel) ?? 0) > (extractEpNumber(list.last?.numberLabel) ?? 0)
+        let nextIdx = isDescending ? (idx - 1) : (idx + 1)
         guard list.indices.contains(nextIdx) else { return nil }
         let nextEp = list[nextIdx]
         return HDBSNextEpisodeInfo(
@@ -386,6 +387,12 @@ struct HDBSFullScreenPlayerView: View {
             seriesURL: seriesURL,
             thumbnailURL: nextEp.thumbnailURL ?? thumbnailURL
         )
+    }
+
+    private static func extractEpNumber(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        let digits = raw.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).joined()
+        return Double(digits)
     }
 
     var body: some View {
@@ -398,7 +405,7 @@ struct HDBSFullScreenPlayerView: View {
                 },
                 onPlaybackFinished: {
                     if activeNextEpisode != nil {
-                        showUpNextOverlay = true
+                        Task { await playNextEpisode() }
                     }
                 },
                 onPlaybackError: { err in

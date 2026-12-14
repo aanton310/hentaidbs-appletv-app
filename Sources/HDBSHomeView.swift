@@ -207,17 +207,7 @@ struct HDBSHomeView: View {
                     ForEach(cards) { card in
                         let isFav = favorites.contains(url: card.url)
                         Button {
-                            if card.isEpisodeItem {
-                                onWatchEpisode(HDBSEpisodeWatchRequest(
-                                    episodeTitle: "\(card.title) · \(card.badgeLabel ?? "Episodio")",
-                                    episodeURL: card.url,
-                                    seriesTitle: card.title,
-                                    seriesURL: nil,
-                                    thumbnailURL: card.posterURL
-                                ))
-                            } else {
-                                onOpenMedia(card)
-                            }
+                            handleCardTap(card)
                         } label: {
                             HDBSMediaTile(
                                 card: card,
@@ -245,6 +235,40 @@ struct HDBSHomeView: View {
             }
             .scrollClipDisabled()
             .focusSection()
+        }
+    }
+
+    private func handleCardTap(_ card: HDBSMediaCard) {
+        if card.isEpisodeItem {
+            Task {
+                if let ctx = try? await HDBSClient.shared.fetchEpisodeContext(
+                    episodeURL: card.url,
+                    knownSeriesPoster: card.posterURL,
+                    knownSeriesTitle: card.title
+                ), let seriesURL = ctx.seriesURL {
+                    onOpenMedia(HDBSMediaCard(
+                        slug: seriesURL.lastPathComponent,
+                        title: ctx.seriesTitle,
+                        url: seriesURL,
+                        posterURL: ctx.thumbnailURL ?? card.posterURL,
+                        fallbackPosterURL: card.fallbackPosterURL,
+                        badgeLabel: nil,
+                        subtitleLabel: card.subtitleLabel,
+                        isJAV: card.isJAV,
+                        isEpisodeItem: false
+                    ))
+                } else {
+                    onWatchEpisode(HDBSEpisodeWatchRequest(
+                        episodeTitle: "\(card.title) · \(card.badgeLabel ?? "Episodio")",
+                        episodeURL: card.url,
+                        seriesTitle: card.title,
+                        seriesURL: nil,
+                        thumbnailURL: card.posterURL
+                    ))
+                }
+            }
+        } else {
+            onOpenMedia(card)
         }
     }
 
