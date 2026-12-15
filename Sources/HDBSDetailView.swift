@@ -14,6 +14,7 @@ struct HDBSDetailView: View {
     @State private var isResolvingStream = false
     @State private var activeStream: HDBSPlayableStream?
     @State private var streamError: String?
+    @FocusState private var isPrimaryButtonFocused: Bool
 
     private let episodeColumns = [
         GridItem(.adaptive(minimum: 340, maximum: 400), spacing: 30)
@@ -109,6 +110,23 @@ struct HDBSDetailView: View {
         .fullScreenCover(item: $activeStream) { stream in
             HDBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
         }
+        .onChange(of: activeStream == nil) { _, isNil in
+            if isNil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    isPrimaryButtonFocused = true
+                }
+            }
+        }
+    }
+
+    private func resumeEpisode(in detail: HDBSSeriesDetail?) -> HDBSEpisodeItem? {
+        guard let detail else { return nil }
+        if let entry = history.items.first(where: { $0.seriesURL == detail.url }) {
+            if let match = detail.episodes.first(where: { $0.url == entry.episodeURL }) {
+                return match
+            }
+        }
+        return detail.episodes.first(where: { history.isWatched(episodeURL: $0.url) })
     }
 
     private var headerBanner: some View {
@@ -164,6 +182,16 @@ struct HDBSDetailView: View {
                 }
 
                 HStack(spacing: 16) {
+                    if let resumeEp = resumeEpisode(in: detail) {
+                        Button {
+                            Task { await playEpisode(resumeEp) }
+                        } label: {
+                            Label("Continuar \(resumeEp.numberLabel)", systemImage: "play.circle.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .focused($isPrimaryButtonFocused)
+                    }
+
                     if let first = detail?.episodes.first {
                         Button {
                             Task { await playEpisode(first) }
@@ -171,6 +199,8 @@ struct HDBSDetailView: View {
                             Label("Ver \(first.numberLabel)", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(resumeEpisode(in: detail) == nil ? Color.accentColor : Color.white.opacity(0.18))
+                        .focused($isPrimaryButtonFocused, equals: resumeEpisode(in: detail) == nil)
                     }
 
                     Button {

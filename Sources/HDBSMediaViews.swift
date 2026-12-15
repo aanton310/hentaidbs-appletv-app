@@ -491,6 +491,9 @@ struct HDBSFullScreenPlayerView: View {
                 }
             }
         }
+        .onExitCommand {
+            dismiss()
+        }
     }
 
     private func playNextEpisode() async {

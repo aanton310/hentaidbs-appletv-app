@@ -167,13 +167,7 @@ struct HDBSHomeView: View {
                 HStack(spacing: 30) {
                     ForEach(history.items.prefix(15)) { entry in
                         Button {
-                            onWatchEpisode(HDBSEpisodeWatchRequest(
-                                episodeTitle: entry.episodeTitle,
-                                episodeURL: entry.episodeURL,
-                                seriesTitle: entry.seriesTitle,
-                                seriesURL: entry.seriesURL,
-                                thumbnailURL: entry.thumbnailURL
-                            ))
+                            openContinueWatchingEntry(entry)
                         } label: {
                             let card = HDBSMediaCard(
                                 slug: entry.episodeURL.lastPathComponent,
@@ -186,6 +180,13 @@ struct HDBSHomeView: View {
                             HDBSMediaTile(card: card, isFavorite: false, isWatched: true, width: 250, height: 350)
                         }
                         .buttonStyle(.card)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                history.remove(entry)
+                            } label: {
+                                Label("Quitar de Continuar viendo", systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 60)
@@ -235,6 +236,42 @@ struct HDBSHomeView: View {
             }
             .scrollClipDisabled()
             .focusSection()
+        }
+    }
+
+    private func openContinueWatchingEntry(_ entry: HDBSWatchHistoryItem) {
+        if let seriesURL = entry.seriesURL {
+            onOpenMedia(HDBSMediaCard(
+                slug: seriesURL.lastPathComponent,
+                title: entry.seriesTitle,
+                url: seriesURL,
+                posterURL: entry.thumbnailURL,
+                isEpisodeItem: false
+            ))
+            return
+        }
+        Task {
+            if let ctx = try? await HDBSClient.shared.fetchEpisodeContext(
+                episodeURL: entry.episodeURL,
+                knownSeriesPoster: entry.thumbnailURL,
+                knownSeriesTitle: entry.seriesTitle
+            ), let seriesURL = ctx.seriesURL {
+                onOpenMedia(HDBSMediaCard(
+                    slug: seriesURL.lastPathComponent,
+                    title: ctx.seriesTitle,
+                    url: seriesURL,
+                    posterURL: ctx.thumbnailURL ?? entry.thumbnailURL,
+                    isEpisodeItem: false
+                ))
+            } else {
+                onWatchEpisode(HDBSEpisodeWatchRequest(
+                    episodeTitle: entry.episodeTitle,
+                    episodeURL: entry.episodeURL,
+                    seriesTitle: entry.seriesTitle,
+                    seriesURL: entry.seriesURL,
+                    thumbnailURL: entry.thumbnailURL
+                ))
+            }
         }
     }
 
